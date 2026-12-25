@@ -1818,5 +1818,51 @@
       });
     })();
   </script>
+  <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDH71UgzWVLFm3agD3OG_69DP37WA3QgNM",
+    authDomain: "straw-dropper.firebaseapp.com",
+    projectId: "straw-dropper",
+    storageBucket: "straw-dropper.firebasestorage.app",
+    messagingSenderId: "715007419244",
+    appId: "1:715007419244:web:03c5d7bbc"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  // 「登録」ボタンが押されたときに自動でFirestoreへ送信する
+  const btn = document.getElementById("submitRankBtn");
+  if (btn) {
+    btn.addEventListener("click", async () => {
+      const nameInput = document.getElementById("playerNameInput");
+      const name = (nameInput?.value || "").trim().slice(0, 10);
+      if (!name) return;
+
+      const depthText = document.getElementById("resDepth")?.textContent || "0";
+      const scoreText = document.getElementById("resScore")?.textContent || "0";
+      const titleText = document.getElementById("resTitle")?.textContent || "見習い落下者";
+
+      const depth = parseInt(depthText.replace(/[^0-9]/g, ""), 10) || 0;
+      const score = parseInt(scoreText.replace(/[^0-9]/g, ""), 10) || 0;
+
+      try {
+        await addDoc(collection(db, "scores"), {
+          name,
+          depth,
+          score,
+          title: titleText.replace(/[「」]/g, ""),
+          createdAt: Date.now()
+        });
+        console.log("Firestore送信成功！");
+      } catch (e) {
+        console.error("Firestore送信エラー:", e);
+      }
+    });
+  }
+</script>
 </body>
 </html>
