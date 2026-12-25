@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>STRAW DROPPER - 縦穴落下アクション</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0d0d12;
+      color: #f8fafc;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", monospace, sans-serif;
+      overflow: hidden;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Pixel / Minecraft-inspired UI styles (Zero external CSS dependencies) */
+    .hidden { display: none !important; }
+
+    .mc-panel {
+      background: rgba(18, 18, 26, 0.92);
+      border: 4px solid #64748b;
+      box-shadow: inset 0 0 0 3px #1e293b, 0 14px 36px rgba(0,0,0,0.85);
+      border-radius: 6px;
+    }
+    .mc-badge {
+      background: rgba(10, 10, 16, 0.72);
+      border: 2px solid #475569;
+      border-radius: 4px;
+    }
+    .mc-btn {
+      background: #52525b;
+      color: #fff;
+      border: 3px solid;
+      border-top-color: #a1a1aa;
+      border-left-color: #a1a1aa;
+      border-right-color: #27272a;
+      border-bottom-color: #27272a;
+      box-shadow: 0 3px 0 #18181b;
+      border-radius: 4px;
+      padding: 10px 14px;
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.06s, filter 0.12s;
+    }
+    .mc-btn:hover { filter: brightness(1.12); }
+    .mc-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #18181b;
+    }
+    .mc-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .mc-btn-gold {
+      background: #d97706;
+      color: #1c1000;
+      border-top-color: #fde68a;
+      border-left-color: #fde68a;
+      border-right-color: #78350f;
+      border-bottom-color: #78350f;
+    }
+    .mc-btn-green {
+      background: #16a34a;
+      color: #ffffff;
+      border-top-color: #86efac;
+      border-left-color: #86efac;
+      border-right-color: #14532d;
+      border-bottom-color: #14532d;
+    }
+    .mc-btn-purple {
+      background: #7c3aed;
+      color: #ffffff;
+      border-top-color: #c4b5fd;
+      border-left-color: #c4b5fd;
+      border-right-color: #4c1d95;
+      border-bottom-color: #4c1d95;
+    }
+
+    /* Overlay Containers */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 20;
+    }
+    .overlay-top { z-index: 40; background: rgba(0, 0, 0, 0.85); }
+
+    /* Start Screen */
+    .menu-card {
+      width: 100%;
+      max-width: 520px;
+      padding: 20px 22px;
+      text-align: center;
+      max-height: 94vh;
+      overflow-y: auto;
+    }
+    .game-title {
+      margin: 6px 0 4px;
+      font-size: clamp(28px, 6vw, 44px);
+      color: #facc15;
+      letter-spacing: 2px;
+      text-shadow: 0 4px 0 #713f12, 0 8px 18px rgba(0,0,0,0.8);
+    }
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .stage-btn {
+      padding: 10px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stage-btn.endless {
+      grid-column: span 2;
+    }
+    .stage-name { font-size: 14px; font-weight: bold; }
+    .stage-sub { font-size: 11px; opacity: 0.88; font-weight: normal; }
+
+    .controls-box {
+      margin-top: 14px;
+      padding: 10px;
+      background: rgba(0,0,0,0.45);
+      border: 1px solid #334155;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #cbd5e1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      text-align: left;
+    }
+    .best-box {
+      margin-top: 12px;
+      padding: 8px 10px;
+      background: rgba(88, 28, 135, 0.35);
+      border: 1px solid #a855f7;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+
+    /* In-Game HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+      z-index: 10;
+    }
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hud-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .hud-right {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .depth-box {
+      padding: 6px 10px;
+      text-align: right;
+      min-width: 112px;
+    }
+    .depth-val {
+      font-size: 22px;
+      font-weight: bold;
+      color: #4ade80;
+      line-height: 1.1;
+    }
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: #1e293b;
+      border: 1px solid #475569;
+      margin-top: 4px;
+      overflow: hidden;
+      border-radius: 2px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #facc15;
+    }
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .pointer-auto { pointer-events: auto; }
+
+    /* Rank Up Cut-in Toast */
+    #rankToast {
+      position: fixed;
+      top: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      padding: 10px 22px;
+      text-align: center;
+      border-color: #facc15;
+      min-width: 220px;
+    }
+    @keyframes rankToastAnim {
+      0% { transform: translate(-50%, -22px) scale(0.86); opacity: 0; }
+      14% { transform: translate(-50%, 0) scale(1.06); opacity: 1; }
+      82% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -18px) scale(0.95); opacity: 0; }
+    }
+    .toast-active {
+      animation: rankToastAnim 2.4s ease-out forwards;
+    }
+
+    /* Result Modal */
+    .result-card {
+      width: 100%;
+      max-width: 440px;
+      padding: 20px;
+      text-align: center;
+      max-height: 94vh;
+      overflow-y: auto;
+    }
+    .result-stats {
+      margin-top: 14px;
+      padding: 12px;
+      background: rgba(0,0,0,0.45);
+      border: 1px solid #334155;
+      border-radius: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .stat-row.total {
+      border-top: 1px solid #475569;
+      padding-top: 8px;
+      margin-top: 2px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #facc15;
+    }
+    .submit-box {
+      margin-top: 12px;
+      padding: 10px;
+      background: rgba(88, 28, 135, 0.28);
+      border: 2px solid #9333ea;
+      border-radius: 4px;
+      text-align: left;
+    }
+    .submit-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .name-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      background: #09090b;
+      color: #fff;
+      border: 2px solid #64748b;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    .name-input:focus { border-color: #facc15; }
+    .btn-row {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn-row > button { flex: 1; min-width: 90px; }
+
+    /* TOP 100 Ranking Modal */
+    .rank-card {
+      width: 100%;
+      max-width: 660px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .rank-header {
+      padding: 14px 16px;
+      background: rgba(0,0,0,0.45);
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .rank-summary {
+      padding: 10px 16px;
+      background: rgba(88, 28, 135, 0.55);
+      border-bottom: 1px solid #a855f7;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .rank-tabs {
+      padding: 10px 14px 8px;
+      display: flex;
+      gap: 8px;
+      background: rgba(0,0,0,0.28);
+    }
+    .rank-tabs button { flex: 1; padding: 7px 6px; font-size: 12px; }
+    .rank-cols, .rank-item {
+      display: grid;
+      grid-template-columns: 58px 1fr 112px 72px 84px;
+      gap: 6px;
+      align-items: center;
+    }
+    .rank-cols {
+      padding: 6px 14px;
+      background: rgba(0,0,0,0.55);
+      border-y: 1px solid #1e293b;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .rank-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-height: 240px;
+      touch-action: pan-y;
+    }
+    .rank-item {
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      background: rgba(0,0,0,0.38);
+      border: 1px solid #1e293b;
+    }
+    .rank-item.mine {
+      background: rgba(107, 33, 168, 0.55);
+      border: 1px solid #facc15;
+    }
+    .rank-title-tag {
+      font-size: 10px;
+      padding: 2px 5px;
+      border-radius: 3px;
+      background: #1e293b;
+      color: #d8b4fe;
+      border: 1px solid #475569;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .you-badge {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 0 4px;
+      font-size: 9px;
+      border-radius: 2px;
+      background: #facc15;
+      color: #000;
+      font-weight: bold;
+    }
+
+    @media (max-width: 560px) {
+      .rank-cols, .rank-item {
+        grid-template-columns: 48px 1fr 62px 74px;
+      }
+      .hide-sm { display: none !important; }
+      .controls-box { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Main Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Rank Up Cut-in Toast -->
+  <div id="rankToast" class="hidden mc-panel">
+    <div style="font-size:11px; color:#fde047; letter-spacing:2px;">★ RANK UP! ★</div>
+    <div id="rankToastTitle" style="font-size:22px; font-weight:bold; color:#fff; margin-top:2px;">穴の常連</div>
+  </div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="mc-badge hud-row">
+          <span id="hudStage" style="color:#facc15; font-weight:bold;">STAGE 1</span>
+          <span style="color:#64748b;">|</span>
+          <span>SCORE: <strong id="hudScore">0</strong></span>
+          <span style="color:#64748b;">|</span>
+          <span style="color:#fde047;">🪙 <strong id="hudCoins">0</strong></span>
+          <span id="hudComboBadge" class="hidden" style="background:rgba(245,158,11,0.28); border:1px solid #fbbf24; padding:1px 6px; border-radius:3px; font-size:11px; color:#fef3c7;">
+            COMBO x2
+          </span>
+        </div>
+        <div class="mc-badge hud-row" style="font-size:12px;">
+          <span>速度: <strong id="hudSpeed" style="color:#22d3ee;">0</strong> m/s</span>
+          <span id="hudBoostBadge" class="hidden" style="color:#fb923c; font-weight:bold;">⚡ 加速中!</span>
+          <span id="hudSlowBadge" class="hidden" style="color:#e2e8f0; font-weight:bold;">🕸 減速中!</span>
+          <span id="hudTitleBadge" class="hidden" style="color:#d8b4fe; font-weight:bold;">称号: <span id="hudTitleText">見習い落下者</span></span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="mc-badge depth-box">
+          <div id="hudDepthLabel" style="font-size:10px; color:#cbd5e1;">残り高度</div>
+          <div class="depth-val"><span id="hudDepth">500</span><span style="font-size:12px; margin-left:2px;">m</span></div>
+          <div class="progress-track">
+            <div id="hudProgress" class="progress-fill"></div>
+          </div>
+        </div>
+        <button id="muteBtn" class="mc-btn pointer-auto" style="padding:8px 10px; font-size:16px;" title="サウンド切替">🔊</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="mc-badge hide-sm" style="padding:6px 10px; font-size:12px; color:#cbd5e1;">
+        移動: WASD / 矢印 / ドラッグ &nbsp;|&nbsp; 加速: Space / Shift
+      </div>
+      <div style="margin-left:auto;">
+        <button id="boostBtn" class="mc-btn mc-btn-gold pointer-auto" style="padding:12px 18px; font-size:14px;">
+          ⚡ 加速 (長押し)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / Title Screen -->
+  <div id="startScreen" class="overlay">
+    <div class="mc-panel menu-card">
+      <div style="display:inline-block; padding:3px 10px; background:rgba(202,138,4,0.28); border:1px solid #eab308; color:#fde047; font-size:11px; border-radius:4px;">
+        縦穴落下サバイバル
+      </div>
+      <h1 class="game-title">STRAW DROPPER</h1>
+      <p style="font-size:12px; color:#cbd5e1; margin:6px 0 0; line-height:1.6;">
+        障害物を避けながら縦穴を落下し、底の<strong style="color:#facc15;">黄金の藁（わら）</strong>に着地せよ！<br>
+        コイン＆ダイヤを集めてコンボを繋げよう。
+      </p>
+
+      <div style="font-size:11px; color:#94a3b8; margin-top:14px;">▼ ステージを選択してすぐスタート ▼</div>
+      <div class="stage-grid">
+        <button class="mc-btn stage-btn" data-stage="0">
+          <span class="stage-name" style="color:#86efac;">STAGE 1</span>
+          <span class="stage-sub">Stone Shaft / 500m</span>
+        </button>
+        <button class="mc-btn stage-btn" data-stage="1">
+          <span class="stage-name" style="color:#fde047;">STAGE 2</span>
+          <span class="stage-sub">Deep Slate / 700m</span>
+        </button>
+        <button class="mc-btn stage-btn" data-stage="2">
+          <span class="stage-name" style="color:#fdba74;">STAGE 3</span>
+          <span class="stage-sub">Obsidian Maze / 900m</span>
+        </button>
+        <button class="mc-btn stage-btn" data-stage="3">
+          <span class="stage-name" style="color:#fca5a5;">STAGE 4</span>
+          <span class="stage-sub">Magma Abyss / 1200m</span>
+        </button>
+        <button class="mc-btn mc-btn-purple stage-btn endless" data-stage="4">
+          <span class="stage-name">∞ エンドレスモード</span>
+          <span class="stage-sub">距離に応じて称号ランクアップ！限界まで落ち続けろ</span>
+        </button>
+      </div>
+
+      <div class="controls-box">
+        <div><strong style="color:#fde047;">PC移動:</strong> WASD / 矢印キー</div>
+        <div><strong style="color:#fde047;">加速:</strong> Space / Shift キー</div>
+        <div><strong style="color:#fde047;">スマホ:</strong> 画面ドラッグで移動</div>
+        <div><strong style="color:#fde047;">着地:</strong> 藁の中央で高得点!</div>
+      </div>
+
+      <div id="bestRecordBox" class="best-box hidden">
+        <strong style="color:#d8b4fe;">∞ ベスト:</strong>
+        <span id="bestDepthText" style="color:#22d3ee; font-weight:bold; margin-left:4px;">0m</span> /
+        <span id="bestScoreText" style="color:#fde047; font-weight:bold;">0pt</span> /
+        称号「<span id="bestTitleText" style="color:#fff; font-weight:bold;">見習い落下者</span>」
+      </div>
+
+      <div style="margin-top:12px;">
+        <button id="openRankFromMenuBtn" class="mc-btn mc-btn-gold" style="width:100%; font-size:14px;">
+          🏆 TOP 100 ランキングを見る
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Screen -->
+  <div id="resultScreen" class="overlay hidden">
+    <div class="mc-panel result-card">
+      <div id="resultIcon" style="font-size:42px; line-height:1;">🌾</div>
+      <h2 id="resultTitle" style="margin:6px 0 4px; font-size:28px; color:#facc15;">ステージクリア！</h2>
+      <p id="resultSub" style="margin:0; font-size:12px; color:#cbd5e1;">ふかふかの藁に着地した！</p>
+
+      <div class="result-stats">
+        <div class="stat-row">
+          <span style="color:#94a3b8;">ステージ</span>
+          <strong id="resStage">STAGE 1</strong>
+        </div>
+        <div class="stat-row">
+          <span style="color:#94a3b8;">落下距離</span>
+          <strong id="resDepth" style="color:#22d3ee;">500m</strong>
+        </div>
+        <div class="stat-row">
+          <span style="color:#94a3b8;">タイム</span>
+          <strong id="resTime">12.3秒</strong>
+        </div>
+        <div class="stat-row">
+          <span style="color:#94a3b8;">獲得コイン</span>
+          <strong id="resCoins" style="color:#fde047;">0枚</strong>
+        </div>
+        <div id="resTitleRow" class="stat-row hidden">
+          <span style="color:#94a3b8;">獲得称号</span>
+          <strong id="resTitle" style="color:#d8b4fe;">見習い落下者</strong>
+        </div>
+        <div id="resLandingRow" class="stat-row hidden">
+          <span style="color:#94a3b8;">着地評価</span>
+          <strong id="resLanding" style="color:#4ade80;">パーフェクト!</strong>
+        </div>
+        <div class="stat-row total">
+          <span>スコア</span>
+          <span id="resScore">0</span>
+        </div>
+      </div>
+
+      <div id="submitRankBox" class="submit-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#e9d5ff;">
+          <span>🏆 TOP 100 ランキングに登録</span>
+          <span id="submitModeBadge" style="background:#6b21a8; padding:1px 6px; border-radius:3px;">ENDLESS</span>
+        </div>
+        <div class="submit-row">
+          <input id="playerNameInput" class="name-input" type="text" maxlength="10" placeholder="名前(最大10文字)">
+          <button id="submitRankBtn" class="mc-btn mc-btn-gold" style="padding:8px 12px; font-size:12px;">登録</button>
+        </div>
+        <div id="submitRankMsg" class="hidden" style="font-size:11px; margin-top:6px;"></div>
+      </div>
+
+      <div class="btn-row">
+        <button id="retryBtn" class="mc-btn mc-btn-green">もう一度</button>
+        <button id="nextStageBtn" class="mc-btn mc-btn-gold hidden">次へ</button>
+        <button id="openRankFromResultBtn" class="mc-btn">🏆 順位</button>
+        <button id="menuBtn" class="mc-btn">タイトル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP 100 Ranking Modal -->
+  <div id="rankingModal" class="overlay overlay-top hidden">
+    <div class="mc-panel rank-card">
+      <div class="rank-header">
+        <div>
+          <h3 style="margin:0; font-size:20px; color:#facc15;">🏆 TOP 100 ランキング</h3>
+          <div style="font-size:11px; color:#94a3b8; margin-top:2px;">エンドレス落下距離順 (ローカルデモ99人＋あなたの記録)</div>
+        </div>
+        <button id="closeRankBtn" class="mc-btn" style="padding:6px 12px; font-size:13px;">✕</button>
+      </div>
+
+      <div class="rank-summary">
+        <div>
+          <span style="color:#e9d5ff;">あなたの順位: </span>
+          <strong id="myRankText" style="color:#fde047; font-size:15px;">圏外</strong>
+        </div>
+        <div id="myRankSub" style="font-size:11px; color:#e2e8f0;">100位まであと --m</div>
+      </div>
+
+      <div class="rank-tabs">
+        <button class="mc-btn mc-btn-gold rank-tab" data-range="0">1-20位</button>
+        <button class="mc-btn rank-tab" data-range="1">21-50位</button>
+        <button class="mc-btn rank-tab" data-range="2">51-100位</button>
+      </div>
+
+      <div class="rank-cols">
+        <div>順位</div>
+        <div>プレイヤー</div>
+        <div class="hide-sm" style="text-align:center;">称号</div>
+        <div style="text-align:right;">距離</div>
+        <div style="text-align:right;">スコア</div>
+      </div>
+
+      <div id="rankingList" class="rank-list"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // Constants & Configuration
+      // ==========================================
+      const STORAGE_BEST_KEY = 'straw_dropper_best_v2';
+      const STORAGE_MY_RECORDS_KEY = 'straw_dropper_my_records_v2';
+      const STORAGE_PLAYER_NAME_KEY = 'straw_dropper_player_name_v2';
+
+      const STAGES = [
+        {
+          name: 'STAGE 1',
+          subtitle: 'Stone Shaft',
+          depth: 500,
+          baseSpeed: 42,
+          spawnGap: 48,
+          strawSize: 0.40,
+          wallColor: '#64748b',
+          wallAlt: '#475569',
+          seamColor: '#1e293b',
+          bottomType: 'stone',
+          endless: false
+        },
+        {
+          name: 'STAGE 2',
+          subtitle: 'Deep Slate',
+          depth: 700,
+          baseSpeed: 48,
+          spawnGap: 42,
+          strawSize: 0.34,
+          wallColor: '#3f3f46',
+          wallAlt: '#27272a',
+          seamColor: '#09090b',
+          bottomType: 'slate',
+          endless: false
+        },
+        {
+          name: 'STAGE 3',
+          subtitle: 'Obsidian Maze',
+          depth: 900,
+          baseSpeed: 54,
+          spawnGap: 36,
+          strawSize: 0.28,
+          wallColor: '#3b0764',
+          wallAlt: '#2e1065',
+          seamColor: '#0f0720',
+          bottomType: 'obsidian',
+          endless: false
+        },
+        {
+          name: 'STAGE 4',
+          subtitle: 'Magma Abyss',
+          depth: 1200,
+          baseSpeed: 60,
+          spawnGap: 32,
+          strawSize: 0.24,
+          wallColor: '#7c2d12',
+          wallAlt: '#431407',
+          seamColor: '#1c0a05',
+          bottomType: 'magma',
+          endless: false
+        },
+        {
+          name: '∞ ENDLESS',
+          subtitle: 'Endless Shaft',
+          depth: 999999,
+          baseSpeed: 50,
+          spawnGap: 37,
+          strawSize: 0.30,
+          wallColor: '#3730a3',
+          wallAlt: '#1e1b4b',
+          seamColor: '#0b0a1f',
+          bottomType: 'magma',
+          endless: true
+        }
+      ];
+
+      const ENDLESS_RANKS = [
+        { min: 0, title: '見習い落下者' },
+        { min: 50, title: '穴の常連' },
+        { min: 150, title: '風切りジャンパー' },
+        { min: 300, title: '重力の申し子' },
+        { min: 500, title: '奈落の探検家' },
+        { min: 800, title: '藁の求道者' },
+        { min: 1200, title: '落下神' }
+      ];
+
+      const DUMMY_NAMES = [
+        'Steve_JP','たかし','Alex77','奈落の王','KuroNeko','みかん','DropperPro','わら職人',
+        'Enderman_X','けんた','SkyFaller','さくら','Obsidian99','ゆうま','CraftMaster','もち',
+        'SpeedRun','りょう','VoidWalker','ひなた','Miner_07','そうた','BlockBuster','かえで',
+        'GravityX','はるき','DiamondEye','あおい','CobwebKing','つばさ','Redstone','ゆい',
+        'Creeper_JP','だいき','HayBaleGod','ことね','PixelDrop','れん','NetherBoy','なな',
+        'TorchLight','かずき','FallenStar','まい','Bedrock','しんじ','Pickaxe','りこ',
+        'LavaDiver','たくや','ShaftHero','えみ','ZombieSlay','こうた','IronBlock','あやか',
+        'WindRider','しゅう','GoldenCoin','ほのか','DeepDive','まさる','TurboDrop','みお',
+        'ShadowFall','はやと','SkyBlock','さき','Emerald','たいち','NeonDrop','ゆな',
+        'VoxelRun','あおと','NightFall','くるみ','CrystalX','りく','FlashDrop','あかり',
+        'CoreDive','はる','StoneWall','すず','EchoDrop','けい','ByteFall','のあ',
+        'MegaDrop','しょう','ZeroGrav','りん','CubeHero','みなと','UltraFall','ゆめ',
+        'PitMaster','そら','FinalDrop'
+      ];
+
+      function getRankIndex(d) {
+        let idx = 0;
+        for (let i = 0; i < ENDLESS_RANKS.length; i++) {
+          if (d >= ENDLESS_RANKS[i].min) idx = i;
+        }
+        return idx;
+      }
+
+      // Safe localStorage helpers
+      function safeGetJSON(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+      function safeSetJSON(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {}
+      }
+      function safeGetStr(key) {
+        try { return localStorage.getItem(key) || ''; } catch (e) { return ''; }
+      }
+      function safeSetStr(key, val) {
+        try { localStorage.setItem(key, val); } catch (e) {}
+      }
+
+      // Pre-populated 99 demo players
+      const DUMMY_ENTRIES = DUMMY_NAMES.map((name, i) => {
+        const ratio = i / 98;
+        const dist = Math.max(120, Math.round(1620 * Math.pow(1 - ratio * 0.72, 1.35) - (i % 3) * 6));
+        const sc = Math.round(dist * 12 + (99 - i) * 60 + ((i * 137) % 420));
+        return {
+          id: 'dummy_' + i,
+          name,
+          depth: dist,
+          score: sc,
+          title: ENDLESS_RANKS[getRankIndex(dist)].title,
+          isMine: false
+        };
+      });
+
+      // ==========================================
+      // Safe Web Audio API Sound Engine
+      // ==========================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.windGain = null;
+          this.windFilter = null;
+          this.windStarted = false;
+        }
+        init() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return;
+              this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            if (!this.windStarted && this.ctx) {
+              this.startWind();
+            }
+          } catch (e) {}
+        }
+        startWind() {
+          try {
+            const len = this.ctx.sampleRate * 2;
+            const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+            noise.loop = true;
+
+            this.windFilter = this.ctx.createBiquadFilter();
+            this.windFilter.type = 'bandpass';
+            this.windFilter.frequency.value = 320;
+            this.windFilter.Q.value = 1.4;
+
+            this.windGain = this.ctx.createGain();
+            this.windGain.gain.value = 0;
+
+            noise.connect(this.windFilter);
+            this.windFilter.connect(this.windGain);
+            this.windGain.connect(this.ctx.destination);
+            noise.start();
+            this.windStarted = true;
+          } catch (e) {}
+        }
+        updateWind(ratio, active) {
+          if (!this.ctx || !this.windGain || !this.windFilter) return;
+          try {
+            const g = (!this.muted && active) ? Math.min(0.16, 0.03 + Math.max(0, ratio) * 0.12) : 0;
+            const f = 260 + Math.max(0, ratio) * 900;
+            this.windGain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.08);
+            this.windFilter.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.08);
+          } catch (e) {}
+        }
+        tone(type, freqStart, freqEnd, duration, volume, delay = 0) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const t = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freqStart, t);
+            if (freqEnd !== null) osc.frequency.exponentialRampToValueAtTime(freqEnd, t + duration);
+            gain.gain.setValueAtTime(volume, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + duration + 0.02);
+          } catch (e) {}
+        }
+        playCoin(combo, isDiamond) {
+          const base = isDiamond ? 880 : 587.33;
+          const mult = Math.min(1.85, 1 + (combo - 1) * 0.08);
+          this.tone(isDiamond ? 'triangle' : 'sine', base * mult, base * mult * 1.25, isDiamond ? 0.24 : 0.16, isDiamond ? 0.16 : 0.12);
+        }
+        playNearMiss() { this.tone('triangle', 600, 200, 0.11, 0.07); }
+        playCobweb() { this.tone('sine', 260, 110, 0.22, 0.11); }
+        playRankUp() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone('triangle', f, null, 0.28, 0.14, i * 0.07));
+        }
+        playCrash() {
+          this.tone('sawtooth', 140, 32, 0.34, 0.26);
+          if (this.muted || !this.ctx) return;
+          try {
+            const len = Math.floor(this.ctx.sampleRate * 0.22);
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+            const n = this.ctx.createBufferSource();
+            n.buffer = buf;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.22, this.ctx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.22);
+            n.connect(g);
+            g.connect(this.ctx.destination);
+            n.start();
+          } catch (e) {}
+        }
+        playLandSuccess(perfect) {
+          const notes = perfect ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25];
+          notes.forEach((f, i) => this.tone('sine', f, null, 0.32, 0.16, i * 0.08));
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      // ==========================================
+      // Game State & Logic
+      // ==========================================
+      document.addEventListener('DOMContentLoaded', () => {
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // DOM Elements
+        const hud = document.getElementById('hud');
+        const hudStage = document.getElementById('hudStage');
+        const hudScore = document.getElementById('hudScore');
+        const hudCoins = document.getElementById('hudCoins');
+        const hudComboBadge = document.getElementById('hudComboBadge');
+        const hudSpeed = document.getElementById('hudSpeed');
+        const hudDepthLabel = document.getElementById('hudDepthLabel');
+        const hudDepth = document.getElementById('hudDepth');
+        const hudProgress = document.getElementById('hudProgress');
+        const hudBoostBadge = document.getElementById('hudBoostBadge');
+        const hudSlowBadge = document.getElementById('hudSlowBadge');
+        const hudTitleBadge = document.getElementById('hudTitleBadge');
+        const hudTitleText = document.getElementById('hudTitleText');
+        const rankToast = document.getElementById('rankToast');
+        const rankToastTitle = document.getElementById('rankToastTitle');
+
+        const startScreen = document.getElementById('startScreen');
+        const resultScreen = document.getElementById('resultScreen');
+        const rankingModal = document.getElementById('rankingModal');
+
+        const muteBtn = document.getElementById('muteBtn');
+        const boostBtn = document.getElementById('boostBtn');
+        const retryBtn = document.getElementById('retryBtn');
+        const nextStageBtn = document.getElementById('nextStageBtn');
+        const menuBtn = document.getElementById('menuBtn');
+
+        const playerNameInput = document.getElementById('playerNameInput');
+        const submitRankBtn = document.getElementById('submitRankBtn');
+        const submitRankMsg = document.getElementById('submitRankMsg');
+        const submitRankBox = document.getElementById('submitRankBox');
+
+        // State
+        let cw = window.innerWidth;
+        let ch = window.innerHeight;
+        let scale = Math.min(cw, ch) * 0.46;
+        let state = 'menu'; // menu | playing | gameover | clear
+        let currentStageIdx = 0;
+        let stage = STAGES[0];
+
+        let player = { x: 0, y: 0, radius: 0.08 };
+        let depth = 0;
+        let speed = 42;
+        let isBoosting = false;
+        let slowTimer = 0;
+        let score = 0;
+        let coinsCollected = 0;
+        let combo = 0;
+        let comboTimer = 0;
+        let currentRankIdx = 0;
+        let elapsedTime = 0;
+        let nextSpawnDepth = 65;
+        let screenShake = 0;
+        let toastTimer = null;
+
+        let obstacles = [];
+        let coins = [];
+        let particles = [];
+        const speedLines = Array.from({ length: 24 }, () => ({
+          angle: Math.random() * Math.PI * 2,
+          dist: 0.2 + Math.random() * 1.1,
+          len: 0.08 + Math.random() * 0.14,
+          speed: 0.8 + Math.random() * 1.1
+        }));
+
+        // Input state
+        const keys = {};
+        let pointerActive = false;
+        let targetPX = 0;
+        let targetPY = 0;
+        let currentRankRange = 0;
+
+        function resize() {
+          cw = window.innerWidth;
+          ch = window.innerHeight;
+          canvas.width = cw;
+          canvas.height = ch;
+          scale = Math.min(cw, ch) * 0.46;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // UI Helpers
+        function renderBestBox() {
+          const best = safeGetJSON(STORAGE_BEST_KEY, null);
+          const box = document.getElementById('bestRecordBox');
+          if (best && best.depth > 0) {
+            box.classList.remove('hidden');
+            document.getElementById('bestDepthText').textContent = best.depth + 'm';
+            document.getElementById('bestScoreText').textContent = best.score.toLocaleString() + 'pt';
+            document.getElementById('bestTitleText').textContent = best.title;
+          } else {
+            box.classList.add('hidden');
+          }
+        }
+
+        function saveBest(d, sc, title) {
+          const prev = safeGetJSON(STORAGE_BEST_KEY, null);
+          if (!prev || d > prev.depth || (d === prev.depth && sc > prev.score)) {
+            safeSetJSON(STORAGE_BEST_KEY, { depth: Math.floor(d), score: sc, title });
+          }
+        }
+
+        function showRankToast(title) {
+          rankToastTitle.textContent = title;
+          rankToast.classList.remove('hidden', 'toast-active');
+          void rankToast.offsetWidth;
+          rankToast.classList.add('toast-active');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => rankToast.classList.add('hidden'), 2450);
+        }
+
+        function spawnParticles(wx, wy, color, count) {
+          const px = cw / 2 + (wx - player.x * 0.42) * scale;
+          const py = ch / 2 + (wy - player.y * 0.42) * scale;
+          for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2 + Math.random() * 6;
+            particles.push({
+              x: px,
+              y: py,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              size: 4 + Math.random() * 6,
+              color,
+              life: 1
+            });
+          }
+        }
+
+        // Obstacle & Coin Spawning
+        function spawnCoinCluster(z, safeX, safeY) {
+          const isDiamond = Math.random() < 0.25;
+          const cx = isDiamond ? (Math.random() - 0.5) * 1.15 : safeX;
+          const cy = isDiamond ? (Math.random() - 0.5) * 1.15 : safeY;
+          coins.push({
+            z,
+            x: Math.max(-0.78, Math.min(0.78, cx)),
+            y: Math.max(-0.78, Math.min(0.78, cy)),
+            radius: isDiamond ? 0.08 : 0.075,
+            isDiamond,
+            collected: false
+          });
+          if (!isDiamond && Math.random() < 0.55) {
+            coins.push({
+              z: z + 10,
+              x: Math.max(-0.78, Math.min(0.78, cx + (Math.random() - 0.5) * 0.25)),
+              y: Math.max(-0.78, Math.min(0.78, cy + (Math.random() - 0.5) * 0.25)),
+              radius: 0.075,
+              isDiamond: false,
+              collected: false
+            });
+          }
+        }
+
+        function spawnObstacle(z) {
+          const r = Math.random();
+          if (r < 0.26) {
+            // Static block
+            const w = 0.55 + Math.random() * 0.7;
+            const h = 0.35 + Math.random() * 0.45;
+            const cx = (Math.random() - 0.5) * (1.8 - w);
+            const cy = (Math.random() - 0.5) * (1.8 - h);
+            obstacles.push({
+              kind: 'static',
+              z,
+              x1: cx - w / 2, x2: cx + w / 2,
+              y1: cy - h / 2, y2: cy + h / 2,
+              color: stage.wallColor,
+              passed: false
+            });
+            spawnCoinCluster(z + 4, -cx * 0.5, -cy * 0.5);
+          } else if (r < 0.48) {
+            // Moving slide block (horizontal or vertical)
+            const axis = Math.random() < 0.5 ? 'x' : 'y';
+            const w = axis === 'x' ? 0.62 : 1.15;
+            const h = axis === 'x' ? 0.38 : 0.38;
+            const baseX = axis === 'x' ? 0 : (Math.random() - 0.5) * 0.5;
+            const baseY = axis === 'y' ? 0 : (Math.random() - 0.5) * 0.85;
+            obstacles.push({
+              kind: 'moving',
+              z,
+              axis, baseX, baseY, w, h,
+              x1: baseX - w / 2, x2: baseX + w / 2,
+              y1: baseY - h / 2, y2: baseY + h / 2,
+              amp: 0.52,
+              freq: 1.6 + Math.random() * 1.1,
+              phase: Math.random() * Math.PI * 2,
+              passed: false
+            });
+            spawnCoinCluster(z + 4, 0, axis === 'x' ? -baseY * 0.7 : 0);
+          } else if (r < 0.68) {
+            // Rotating propeller bar
+            obstacles.push({
+              kind: 'rotator',
+              z,
+              len: 0.86,
+              thickness: 0.24,
+              angle: Math.random() * Math.PI,
+              rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (1.2 + Math.random() * 0.9),
+              passed: false
+            });
+            spawnCoinCluster(z + 5, (Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9);
+          } else if (r < 0.84) {
+            // Donut wall with one safe hole
+            const hx = (Math.random() - 0.5) * 0.9;
+            const hy = (Math.random() - 0.5) * 0.9;
+            const holeR = 0.38;
+            obstacles.push({
+              kind: 'donut',
+              z,
+              hx, hy, holeR,
+              passed: false
+            });
+            spawnCoinCluster(z, hx, hy);
+          } else {
+            // Cobweb zone (slow down without instant death)
+            const w = 0.85 + Math.random() * 0.45;
+            const h = 0.85 + Math.random() * 0.45;
+            const cx = (Math.random() - 0.5) * 0.7;
+            const cy = (Math.random() - 0.5) * 0.7;
+            obstacles.push({
+              kind: 'cobweb',
+              z,
+              x1: cx - w / 2, x2: cx + w / 2,
+              y1: cy - h / 2, y2: cy + h / 2,
+              passed: false
+            });
+            spawnCoinCluster(z, cx, cy);
+          }
+        }
+
+        function startGame(idx) {
+          sound.init();
+          currentStageIdx = idx;
+          stage = STAGES[idx];
+
+          player.x = 0;
+          player.y = 0;
+          depth = 0;
+          speed = stage.baseSpeed;
+          isBoosting = false;
+          slowTimer = 0;
+          score = 0;
+          coinsCollected = 0;
+          combo = 0;
+          comboTimer = 0;
+          currentRankIdx = 0;
+          elapsedTime = 0;
+          screenShake = 0;
+          obstacles = [];
+          coins = [];
+          particles = [];
+          nextSpawnDepth = 70;
+
+          // Pre-spawn initial obstacles
+          for (let d = 70; d < 210 && (stage.endless || d < stage.depth - 75); d += stage.spawnGap) {
+            spawnObstacle(d);
+            nextSpawnDepth = d + stage.spawnGap;
+          }
+
+          hudStage.textContent = stage.name;
+          hudTitleBadge.classList.toggle('hidden', !stage.endless);
+          hudTitleText.textContent = ENDLESS_RANKS[0].title;
+          hudDepthLabel.textContent = stage.endless ? '落下距離' : '残り高度';
+
+          startScreen.classList.add('hidden');
+          resultScreen.classList.add('hidden');
+          rankingModal.classList.add('hidden');
+          hud.classList.remove('hidden');
+
+          state = 'playing';
+        }
+
+        function finishGame(isClear, icon, title, subText, isPerfect) {
+          state = isClear ? 'clear' : 'gameover';
+          sound.updateWind(0, false);
+
+          if (isClear) {
+            sound.playLandSuccess(isPerfect);
+            spawnParticles(player.x, player.y, '#facc15', 30);
+          } else {
+            screenShake = 16;
+            sound.playCrash();
+            spawnParticles(player.x, player.y, '#ef4444', 26);
+          }
+
+          document.getElementById('resultIcon').textContent = icon;
+          const rt = document.getElementById('resultTitle');
+          rt.textContent = title;
+          rt.style.color = isClear ? '#facc15' : '#f87171';
+          document.getElementById('resultSub').textContent = subText;
+          document.getElementById('resStage').textContent = stage.name;
+          document.getElementById('resDepth').textContent = Math.floor(depth) + 'm';
+          document.getElementById('resTime').textContent = elapsedTime.toFixed(1) + '秒';
+          document.getElementById('resCoins').textContent = coinsCollected + '枚';
+          document.getElementById('resScore').textContent = score.toLocaleString();
+
+          const resTitleRow = document.getElementById('resTitleRow');
+          if (stage.endless) {
+            const earned = ENDLESS_RANKS[currentRankIdx].title;
+            saveBest(depth, score, earned);
+            document.getElementById('resTitle').textContent = '「' + earned + '」';
+            resTitleRow.classList.remove('hidden');
+          } else {
+            resTitleRow.classList.add('hidden');
+          }
+
+          const resLandingRow = document.getElementById('resLandingRow');
+          if (isClear) {
+            resLandingRow.classList.remove('hidden');
+            document.getElementById('resLanding').textContent = isPerfect ? '★ パーフェクト (+1000)' : 'セーフ着地 (+500)';
+          } else {
+            resLandingRow.classList.add('hidden');
+          }
+
+          nextStageBtn.classList.toggle('hidden', !(isClear && currentStageIdx < STAGES.length - 1));
+
+          // Ranking submission box
+          submitRankBox.classList.remove('hidden');
+          document.getElementById('submitModeBadge').textContent = stage.name;
+          playerNameInput.value = safeGetStr(STORAGE_PLAYER_NAME_KEY);
+          submitRankBtn.disabled = false;
+          submitRankMsg.classList.add('hidden');
+
+          setTimeout(() => {
+            hud.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+          }, isClear ? 450 : 600);
+        }
+
+        // ==========================================
+        // Ranking Modal Logic
+        // ==========================================
+        function getAllRanking() {
+          const mine = safeGetJSON(STORAGE_MY_RECORDS_KEY, []).map(r => ({ ...r, isMine: true }));
+          const all = [...DUMMY_ENTRIES, ...mine];
+          all.sort((a, b) => (b.depth - a.depth) || (b.score - a.score));
+          return all;
+        }
+
+        function renderRanking() {
+          const all = getAllRanking();
+          const top100 = all.slice(0, 100);
+          const myIdx = all.findIndex(r => r.isMine);
+          const threshold = top100[99] ? top100[99].depth : 120;
+
+          const myRankText = document.getElementById('myRankText');
+          const myRankSub = document.getElementById('myRankSub');
+          if (myIdx >= 0 && myIdx < 100) {
+            const me = all[myIdx];
+            myRankText.textContent = 'あなた：' + (myIdx + 1) + '位';
+            myRankText.style.color = '#facc15';
+            myRankSub.textContent = `最高記録 ${me.depth}m / ${me.score.toLocaleString()}pt (${me.title})`;
+          } else {
+            const best = safeGetJSON(STORAGE_BEST_KEY, null);
+            const bestD = best ? best.depth : 0;
+            const gap = Math.max(1, threshold - bestD + 1);
+            myRankText.textContent = '圏外';
+            myRankText.style.color = '#cbd5e1';
+            myRankSub.textContent = `100位 (${threshold}m) まであと ${gap}m`;
+          }
+
+          document.querySelectorAll('.rank-tab').forEach(btn => {
+            btn.classList.toggle('mc-btn-gold', Number(btn.dataset.range) === currentRankRange);
+          });
+
+          const ranges = [[0, 20], [20, 50], [50, 100]];
+          const [s, e] = ranges[currentRankRange];
+          const slice = top100.slice(s, e);
+
+          document.getElementById('rankingList').innerHTML = slice.map((item, idx) => {
+            const rank = s + idx + 1;
+            const medal = rank === 1 ? '🥇 1' : rank === 2 ? '🥈 2' : rank === 3 ? '🥉 3' : String(rank);
+            const rankColor = rank === 1 ? '#fde047' : rank === 2 ? '#e2e8f0' : rank === 3 ? '#f59e0b' : '#cbd5e1';
+            const escName = String(item.name).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const youTag = item.isMine ? '<span class="you-badge">YOU</span>' : '';
+            return `
+              <div class="rank-item ${item.isMine ? 'mine' : ''}">
+                <div style="color:${rankColor}; font-weight:bold;">${medal}</div>
+                <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:bold;">${escName}${youTag}</div>
+                <div class="rank-title-tag hide-sm">${item.title}</div>
+                <div style="text-align:right; color:#22d3ee; font-weight:bold;">${item.depth}m</div>
+                <div style="text-align:right; color:#fde047;">${item.score.toLocaleString()}</div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        function openRanking() {
+          rankingModal.classList.remove('hidden');
+          renderRanking();
+        }
+        function closeRanking() {
+          rankingModal.classList.add('hidden');
+        }
+
+        submitRankBtn.addEventListener('click', () => {
+          const name = playerNameInput.value.trim();
+          if (!name) {
+            submitRankMsg.textContent = '⚠ プレイヤー名を入力してください (1〜10文字)';
+            submitRankMsg.style.color = '#f87171';
+            submitRankMsg.classList.remove('hidden');
+            return;
+          }
+          safeSetStr(STORAGE_PLAYER_NAME_KEY, name);
+          const d = Math.floor(depth);
+          const title = ENDLESS_RANKS[getRankIndex(d)].title;
+          const rec = { id: 'mine_' + Date.now(), name: name.slice(0, 10), depth: d, score, title };
+          const mine = safeGetJSON(STORAGE_MY_RECORDS_KEY, []);
+          mine.push(rec);
+          mine.sort((a, b) => (b.depth - a.depth) || (b.score - a.score));
+          safeSetJSON(STORAGE_MY_RECORDS_KEY, mine.slice(0, 10));
+
+          const all = getAllRanking();
+          const rankIdx = all.findIndex(r => r.id === rec.id);
+          if (rankIdx >= 0 && rankIdx < 100) {
+            submitRankMsg.textContent = `🎉 ${rankIdx + 1}位にランクインしました！`;
+            submitRankMsg.style.color = '#4ade80';
+            sound.playRankUp();
+          } else {
+            const threshold = all[99] ? all[99].depth : 120;
+            submitRankMsg.textContent = `登録完了！（圏外・100位まであと ${Math.max(1, threshold - d + 1)}m）`;
+            submitRankMsg.style.color = '#fde047';
+          }
+          submitRankMsg.classList.remove('hidden');
+          submitRankBtn.disabled = true;
+        });
+
+        // ==========================================
+        // Event Listeners
+        // ==========================================
+        document.querySelectorAll('[data-stage]').forEach(btn => {
+          btn.addEventListener('click', () => startGame(Number(btn.dataset.stage)));
+        });
+        document.getElementById('openRankFromMenuBtn').addEventListener('click', openRanking);
+        document.getElementById('openRankFromResultBtn').addEventListener('click', openRanking);
+        document.getElementById('closeRankBtn').addEventListener('click', closeRanking);
+        rankingModal.addEventListener('click', (e) => {
+          if (e.target === rankingModal) closeRanking();
+        });
+        document.querySelectorAll('.rank-tab').forEach(btn => {
+          btn.addEventListener('click', () => {
+            currentRankRange = Number(btn.dataset.range);
+            renderRanking();
+          });
+        });
+
+        retryBtn.addEventListener('click', () => startGame(currentStageIdx));
+        nextStageBtn.addEventListener('click', () => {
+          if (currentStageIdx < STAGES.length - 1) startGame(currentStageIdx + 1);
+        });
+        menuBtn.addEventListener('click', () => {
+          state = 'menu';
+          sound.updateWind(0, false);
+          renderBestBox();
+          hud.classList.add('hidden');
+          resultScreen.classList.add('hidden');
+          startScreen.classList.remove('hidden');
+        });
+        muteBtn.addEventListener('click', () => {
+          sound.init();
+          muteBtn.textContent = sound.toggleMute() ? '🔇' : '🔊';
+        });
+
+        // Keyboard input
+        window.addEventListener('keydown', (e) => {
+          keys[e.code] = true;
+          if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code) && state === 'playing') {
+            e.preventDefault();
+          }
+          if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+            isBoosting = true;
+          }
+        });
+        window.addEventListener('keyup', (e) => {
+          keys[e.code] = false;
+          if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+            isBoosting = false;
+          }
+        });
+
+        // Pointer / Touch drag
+        function setPointer(cx, cy) {
+          targetPX = Math.max(-0.9, Math.min(0.9, (cx - cw / 2) / scale));
+          targetPY = Math.max(-0.9, Math.min(0.9, (cy - ch / 2) / scale));
+        }
+        canvas.addEventListener('mousedown', (e) => {
+          if (state !== 'playing') return;
+          sound.init();
+          pointerActive = true;
+          setPointer(e.clientX, e.clientY);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (pointerActive && state === 'playing') setPointer(e.clientX, e.clientY);
+        });
+        window.addEventListener('mouseup', () => { pointerActive = false; });
+
+        canvas.addEventListener('touchstart', (e) => {
+          if (state !== 'playing') return;
+          sound.init();
+          pointerActive = true;
+          setPointer(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+          if (pointerActive && state === 'playing') setPointer(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchend', () => { pointerActive = false; });
+
+        // Dive / Boost button
+        boostBtn.addEventListener('mousedown', () => { isBoosting = true; });
+        boostBtn.addEventListener('mouseup', () => { isBoosting = false; });
+        boostBtn.addEventListener('mouseleave', () => { isBoosting = false; });
+        boostBtn.addEventListener('touchstart', (e) => { e.preventDefault(); sound.init(); isBoosting = true; });
+        boostBtn.addEventListener('touchend', (e) => { e.preventDefault(); isBoosting = false; });
+
+        // ==========================================
+        // Update & Render Loop
+        // ==========================================
+        function update(dt) {
+          if (state !== 'playing') return;
+
+          elapsedTime += dt;
+          if (slowTimer > 0) slowTimer = Math.max(0, slowTimer - dt);
+          if (comboTimer > 0) {
+            comboTimer -= dt;
+            if (comboTimer <= 0) combo = 0;
+          }
+
+          const endlessBonus = stage.endless ? Math.min(45, depth * 0.014) : 0;
+          const slowMult = slowTimer > 0 ? 0.5 : 1.0;
+          const targetSpeed = (stage.baseSpeed + endlessBonus) * (isBoosting ? 1.65 : 1.0) * slowMult;
+          speed += (targetSpeed - speed) * Math.min(1, dt * 6);
+          sound.updateWind((speed - 30) / 80, true);
+
+          // Movement
+          let ix = 0, iy = 0;
+          if (keys['ArrowLeft'] || keys['KeyA']) ix -= 1;
+          if (keys['ArrowRight'] || keys['KeyD']) ix += 1;
+          if (keys['ArrowUp'] || keys['KeyW']) iy -= 1;
+          if (keys['ArrowDown'] || keys['KeyS']) iy += 1;
+
+          if (ix !== 0 || iy !== 0) {
+            const len = Math.hypot(ix, iy);
+            player.x += (ix / len) * 2.6 * dt;
+            player.y += (iy / len) * 2.6 * dt;
+          } else if (pointerActive) {
+            player.x += (targetPX - player.x) * Math.min(1, dt * 12);
+            player.y += (targetPY - player.y) * Math.min(1, dt * 12);
+          }
+
+          player.x = Math.max(-0.9, Math.min(0.9, player.x));
+          player.y = Math.max(-0.9, Math.min(0.9, player.y));
+
+          const dz = speed * dt;
+          depth += dz;
+          score += Math.floor(dz * (isBoosting ? 2.4 : 1.0));
+
+          if (stage.endless) {
+            const nr = getRankIndex(depth);
+            if (nr > currentRankIdx) {
+              currentRankIdx = nr;
+              const title = ENDLESS_RANKS[nr].title;
+              hudTitleText.textContent = title;
+              sound.playRankUp();
+              showRankToast(title);
+            }
+          }
+
+          // Spawn upcoming obstacles
+          if (depth + 220 >= nextSpawnDepth && (stage.endless || nextSpawnDepth < stage.depth - 75)) {
+            spawnObstacle(nextSpawnDepth);
+            const gap = stage.endless ? Math.max(24, stage.spawnGap - depth * 0.004) : stage.spawnGap;
+            nextSpawnDepth += gap + Math.random() * 12;
+          }
+
+          // Update moving/rotating obstacles
+          for (const ob of obstacles) {
+            if (ob.kind === 'moving') {
+              const off = Math.sin(elapsedTime * ob.freq + ob.phase) * ob.amp;
+              const cx = ob.axis === 'x' ? ob.baseX + off : ob.baseX;
+              const cy = ob.axis === 'y' ? ob.baseY + off : ob.baseY;
+              ob.x1 = cx - ob.w / 2; ob.x2 = cx + ob.w / 2;
+              ob.y1 = cy - ob.h / 2; ob.y2 = cy + ob.h / 2;
+            } else if (ob.kind === 'rotator') {
+              ob.angle += ob.rotSpeed * dt;
+            }
+          }
+
+          // Coins
+          for (let i = coins.length - 1; i >= 0; i--) {
+            const c = coins[i];
+            const relZ = c.z - depth;
+            if (!c.collected && relZ <= 4 && relZ >= -6) {
+              if (Math.hypot(player.x - c.x, player.y - c.y) <= player.radius + c.radius + 0.09) {
+                c.collected = true;
+                coinsCollected++;
+                combo++;
+                comboTimer = 2.6;
+                const mult = 1 + Math.min(4, Math.floor((combo - 1) / 3) * 0.5);
+                score += Math.floor((c.isDiamond ? 500 : 100) * mult);
+                sound.playCoin(combo, c.isDiamond);
+                spawnParticles(c.x, c.y, c.isDiamond ? '#22d3ee' : '#facc15', c.isDiamond ? 14 : 9);
+              }
+            }
+            if (c.collected || relZ < -18) coins.splice(i, 1);
+          }
+
+          // Collisions
+          for (let i = obstacles.length - 1; i >= 0; i--) {
+            const ob = obstacles[i];
+            const relZ = ob.z - depth;
+            if (!ob.passed && relZ <= 0) {
+              ob.passed = true;
+              if (ob.kind === 'cobweb') {
+                const cx = Math.max(ob.x1, Math.min(player.x, ob.x2));
+                const cy = Math.max(ob.y1, Math.min(player.y, ob.y2));
+                if (Math.hypot(player.x - cx, player.y - cy) < player.radius + 0.05) {
+                  slowTimer = 1.8;
+                  sound.playCobweb();
+                  spawnParticles(player.x, player.y, '#e2e8f0', 12);
+                }
+              } else if (ob.kind === 'donut') {
+                const d = Math.hypot(player.x - ob.hx, player.y - ob.hy);
+                if (d > ob.holeR - player.radius * 0.45) {
+                  finishGame(false, '💥', 'クラッシュ...', 'ドーナツ壁に激突した！', false);
+                  return;
+                } else if (d > ob.holeR - 0.16) {
+                  score += 100; sound.playNearMiss();
+                }
+              } else if (ob.kind === 'rotator') {
+                const ca = Math.cos(-ob.angle), sa = Math.sin(-ob.angle);
+                const lx = player.x * ca - player.y * sa;
+                const ly = player.x * sa + player.y * ca;
+                if (Math.abs(lx) <= ob.len + player.radius * 0.4 && Math.abs(ly) <= ob.thickness / 2 + player.radius * 0.65) {
+                  finishGame(false, '💥', 'クラッシュ...', '回転バーに弾き飛ばされた！', false);
+                  return;
+                } else if (Math.abs(lx) <= ob.len && Math.abs(ly) < ob.thickness / 2 + 0.18) {
+                  score += 120; sound.playNearMiss();
+                }
+              } else {
+                const cx = Math.max(ob.x1, Math.min(player.x, ob.x2));
+                const cy = Math.max(ob.y1, Math.min(player.y, ob.y2));
+                const d = Math.hypot(player.x - cx, player.y - cy);
+                if (d < player.radius) {
+                  finishGame(false, '💥', 'クラッシュ...', '障害物に激突した！', false);
+                  return;
+                } else if (d < 0.24) {
+                  score += 100; sound.playNearMiss();
+                }
+              }
+            }
+            if (relZ < -20) obstacles.splice(i, 1);
+          }
+
+          // Bottom landing check
+          if (!stage.endless && depth >= stage.depth) {
+            depth = stage.depth;
+            const s = stage.strawSize;
+            if (Math.abs(player.x) <= s && Math.abs(player.y) <= s) {
+              const perfect = Math.hypot(player.x, player.y) <= s * 0.45;
+              score += perfect ? 1000 : 500;
+              finishGame(true, perfect ? '👑' : '🌾', 'ステージクリア！',
+                perfect ? 'ど真ん中に完璧な着地！' : 'ふかふかの藁に無事着地した！', perfect);
+            } else {
+              finishGame(false, stage.bottomType === 'magma' ? '🔥' : '💀', '着地失敗...',
+                stage.bottomType === 'magma' ? 'マグマに落ちてしまった！' : '硬い床に叩きつけられた！', false);
+            }
+            return;
+          }
+
+          // Particles
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= dt * 2.2;
+            if (p.life <= 0) particles.splice(i, 1);
+          }
+
+          // HUD update
+          hudScore.textContent = score.toLocaleString();
+          hudCoins.textContent = coinsCollected;
+          hudSpeed.textContent = Math.floor(speed);
+          hudBoostBadge.classList.toggle('hidden', !isBoosting);
+          hudSlowBadge.classList.toggle('hidden', slowTimer <= 0);
+          if (combo >= 2) {
+            const mult = 1 + Math.min(4, Math.floor((combo - 1) / 3) * 0.5);
+            hudComboBadge.textContent = `COMBO x${combo} (${mult.toFixed(1)}倍)`;
+            hudComboBadge.classList.remove('hidden');
+          } else {
+            hudComboBadge.classList.add('hidden');
+          }
+          if (stage.endless) {
+            hudDepth.textContent = Math.floor(depth);
+            hudProgress.style.width = '100%';
+          } else {
+            hudDepth.textContent = Math.max(0, Math.ceil(stage.depth - depth));
+            hudProgress.style.width = Math.min(100, (depth / stage.depth) * 100) + '%';
+          }
+        }
+
+        const FOV = 22;
+        function project(wx, wy, wz) {
+          const z = Math.max(1, wz);
+          const f = FOV / (FOV + z);
+          return {
+            x: cw / 2 + (wx - player.x * 0.42) * scale * f,
+            y: ch / 2 + (wy - player.y * 0.42) * scale * f,
+            s: f
+          };
+        }
+
+        function draw() {
+          ctx.save();
+          if (screenShake > 0) {
+            ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+            screenShake *= 0.86;
+          }
+
+          ctx.fillStyle = '#09090f';
+          ctx.fillRect(0, 0, cw, ch);
+
+          // Tunnel walls
+          const step = 14;
+          const maxZ = 240;
+          const startZ = Math.floor(depth / step) * step;
+
+          for (let wz = startZ + maxZ; wz >= startZ; wz -= step) {
+            const relZ = wz - depth;
+            if (relZ < 0) continue;
+            const p1 = project(-1, -1, relZ);
+            const p2 = project(1, 1, relZ);
+            const n1 = project(-1, -1, relZ + step);
+            const n2 = project(1, 1, relZ + step);
+            const dark = Math.max(0.12, 1 - relZ / maxZ);
+            ctx.globalAlpha = dark;
+            ctx.fillStyle = Math.floor(wz / step) % 2 === 0 ? stage.wallColor : stage.wallAlt;
+
+            ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p1.y); ctx.lineTo(n2.x, n1.y); ctx.lineTo(n1.x, n1.y); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(p1.x, p2.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(n2.x, n2.y); ctx.lineTo(n1.x, n2.y); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p1.x, p2.y); ctx.lineTo(n1.x, n2.y); ctx.lineTo(n1.x, n1.y); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(p2.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(n2.x, n2.y); ctx.lineTo(n2.x, n1.y); ctx.closePath(); ctx.fill();
+
+            ctx.strokeStyle = stage.seamColor;
+            ctx.lineWidth = Math.max(1, 2 * p1.s);
+            ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+          }
+          ctx.globalAlpha = 1;
+
+          // Bottom target (straw bale bed)
+          if (!stage.endless) {
+            const bz = stage.depth - depth;
+            if (bz >= 0 && bz < maxZ) {
+              const b1 = project(-1, -1, bz);
+              const b2 = project(1, 1, bz);
+              ctx.fillStyle = stage.bottomType === 'magma' ? '#c2410c' : stage.bottomType === 'obsidian' ? '#2e1065' : '#334155';
+              ctx.fillRect(b1.x, b1.y, b2.x - b1.x, b2.y - b1.y);
+
+              const s = stage.strawSize;
+              const st1 = project(-s, -s, bz);
+              const st2 = project(s, s, bz);
+              const sw = st2.x - st1.x, sh = st2.y - st1.y;
+              ctx.fillStyle = '#eab308';
+              ctx.fillRect(st1.x, st1.y, sw, sh);
+              ctx.fillStyle = '#b91c1c';
+              ctx.fillRect(st1.x, st1.y + sh * 0.25, sw, sh * 0.1);
+              ctx.fillRect(st1.x, st1.y + sh * 0.65, sw, sh * 0.1);
+              ctx.strokeStyle = '#fef08a';
+              ctx.lineWidth = Math.max(2, 4 * st1.s);
+              ctx.strokeRect(st1.x, st1.y, sw, sh);
+            }
+          }
+
+          // Obstacles
+          const sorted = [...obstacles].sort((a, b) => b.z - a.z);
+          for (const ob of sorted) {
+            const relZ = ob.z - depth;
+            if (relZ < 0 || relZ > maxZ) continue;
+            ctx.globalAlpha = Math.max(0.25, 1 - relZ / maxZ);
+
+            if (ob.kind === 'cobweb') {
+              const p1 = project(ob.x1, ob.y1, relZ), p2 = project(ob.x2, ob.y2, relZ);
+              ctx.fillStyle = 'rgba(241,245,249,0.3)';
+              ctx.fillRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+              ctx.strokeStyle = '#f8fafc';
+              ctx.lineWidth = Math.max(1, 2 * p1.s);
+              ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+              ctx.moveTo(p2.x, p1.y); ctx.lineTo(p1.x, p2.y);
+              ctx.stroke();
+            } else if (ob.kind === 'donut') {
+              const w1 = project(-1, -1, relZ), w2 = project(1, 1, relZ);
+              const hc = project(ob.hx, ob.hy, relZ);
+              const hr = ob.holeR * scale * hc.s;
+              ctx.fillStyle = '#475569';
+              ctx.beginPath();
+              ctx.rect(w1.x, w1.y, w2.x - w1.x, w2.y - w1.y);
+              ctx.arc(hc.x, hc.y, hr, 0, Math.PI * 2, true);
+              ctx.fill();
+              ctx.strokeStyle = '#e2e8f0';
+              ctx.lineWidth = Math.max(1.5, 4 * hc.s);
+              ctx.beginPath(); ctx.arc(hc.x, hc.y, hr, 0, Math.PI * 2); ctx.stroke();
+            } else if (ob.kind === 'rotator') {
+              const c = project(0, 0, relZ);
+              const bl = ob.len * scale * c.s;
+              const bt = ob.thickness * scale * c.s;
+              ctx.save();
+              ctx.translate(c.x, c.y);
+              ctx.rotate(ob.angle);
+              ctx.fillStyle = '#94a3b8';
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = Math.max(1.5, 3 * c.s);
+              ctx.fillRect(-bl, -bt / 2, bl * 2, bt);
+              ctx.strokeRect(-bl, -bt / 2, bl * 2, bt);
+              ctx.fillStyle = '#ef4444';
+              ctx.beginPath(); ctx.arc(0, 0, Math.max(3, bt * 0.55), 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+            } else {
+              const p1 = project(ob.x1, ob.y1, relZ), p2 = project(ob.x2, ob.y2, relZ);
+              const w = p2.x - p1.x, h = p2.y - p1.y;
+              ctx.fillStyle = ob.kind === 'moving' ? '#b45309' : '#64748b';
+              ctx.strokeStyle = ob.kind === 'moving' ? '#fde68a' : '#1e293b';
+              ctx.fillRect(p1.x, p1.y, w, h);
+              ctx.lineWidth = Math.max(1.5, 4 * p1.s);
+              ctx.strokeRect(p1.x, p1.y, w, h);
+              ctx.fillStyle = 'rgba(255,255,255,0.2)';
+              ctx.fillRect(p1.x, p1.y, w, h * 0.16);
+            }
+          }
+          ctx.globalAlpha = 1;
+
+          // Coins & Diamonds
+          for (const c of coins) {
+            const relZ = c.z - depth;
+            if (relZ < 0 || relZ > maxZ) continue;
+            const p = project(c.x, c.y, relZ);
+            const r = Math.max(3, c.radius * scale * p.s * 0.8);
+            ctx.globalAlpha = Math.max(0.35, 1 - relZ / maxZ);
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            if (c.isDiamond) {
+              ctx.fillStyle = '#22d3ee';
+              ctx.strokeStyle = '#ecfeff';
+              ctx.lineWidth = Math.max(1.5, 2.5 * p.s);
+              ctx.beginPath();
+              ctx.moveTo(0, -r * 1.15); ctx.lineTo(r * 0.9, 0);
+              ctx.lineTo(0, r * 1.15); ctx.lineTo(-r * 0.9, 0);
+              ctx.closePath(); ctx.fill(); ctx.stroke();
+            } else {
+              ctx.fillStyle = '#facc15';
+              ctx.strokeStyle = '#a16207';
+              ctx.lineWidth = Math.max(1.5, 2.5 * p.s);
+              ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            }
+            ctx.restore();
+          }
+          ctx.globalAlpha = 1;
+
+          // Speed lines
+          if (state === 'playing') {
+            ctx.strokeStyle = isBoosting ? 'rgba(254,240,138,0.55)' : 'rgba(255,255,255,0.22)';
+            ctx.lineWidth = isBoosting ? 2.5 : 1.4;
+            for (const l of speedLines) {
+              l.dist += (speed / 120) * l.speed * 0.03;
+              if (l.dist > 1.35) l.dist = 0.2;
+              const r1 = l.dist * Math.max(cw, ch) * 0.55;
+              const r2 = (l.dist + l.len) * Math.max(cw, ch) * 0.55;
+              ctx.beginPath();
+              ctx.moveTo(cw / 2 + Math.cos(l.angle) * r1, ch / 2 + Math.sin(l.angle) * r1);
+              ctx.lineTo(cw / 2 + Math.cos(l.angle) * r2, ch / 2 + Math.sin(l.angle) * r2);
+              ctx.stroke();
+            }
+          }
+
+          // Player reticle
+          if (state === 'playing') {
+            const px = cw / 2 + (player.x - player.x * 0.42) * scale;
+            const py = ch / 2 + (player.y - player.y * 0.42) * scale;
+            const pr = player.radius * scale;
+            ctx.strokeStyle = isBoosting ? '#facc15' : '#4ade80';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(px - pr * 0.5, py); ctx.lineTo(px + pr * 0.5, py);
+            ctx.moveTo(px, py - pr * 0.5); ctx.lineTo(px, py + pr * 0.5);
+            ctx.stroke();
+          }
+
+          // Particles
+          for (const p of particles) {
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          }
+          ctx.globalAlpha = 1;
+          ctx.restore();
+        }
+
+        let lastTime = performance.now();
+        function loop(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+          lastTime = now;
+          update(dt);
+          draw();
+          requestAnimationFrame(loop);
+        }
+
+        renderBestBox();
+        requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
