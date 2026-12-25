@@ -1818,7 +1818,7 @@
       });
     })();
   </script>
-  <script type="module">
+<script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -1834,10 +1834,111 @@
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
 
-  // 「登録」ボタンが押されたときに自動でFirestoreへ送信する
-  const btn = document.getElementById("submitRankBtn");
-  if (btn) {
-    btn.addEventListener("click", async () => {
+  // タブごとの表示範囲
+  let currentRange = 0;
+
+  // XSS対策
+  function esc(str) {
+    return String(str || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // Firestoreから最新TOP 100を取得してランキング一覧を描画
+  async function loadAndRenderOnlineRanking() {
+    const listEl = document.getElementById("rankingList");
+    const myRankText = document.getElementById("myRankText");
+    const myRankSub = document.getElementById("myRankSub");
+    if (!listEl) return;
+
+    listEl.innerHTML = `<div style="text-align:center; padding:24px; color:#cbd5e1;">オンライン記録を読み込み中...</div>`;
+
+    try {
+      const q = query(collection(db, "scores"), orderBy("depth", "desc"), limit(100));
+      const snap = await getDocs(q);
+      const records = snap.docs.map(doc => ({
+        name: doc.data().name || "Player",
+        depth: Number(doc.data().depth) || 0,
+        score: Number(doc.data().score) || 0,
+        title: doc.data().title || "見習い落下者"
+      }));
+
+      // 距離順（同じならスコア順）で念のためソート
+      records.sort((a, b) => (b.depth - a.depth) || (b.score - a.score));
+
+      // ヘッダーのサマリー更新
+      const myName = (localStorage.getItem("straw_dropper_player_name_v2") || "").trim();
+      const myIdx = myName ? records.findIndex(r => r.name === myName) : -1;
+      if (myRankText && myRankSub) {
+        if (myIdx >= 0) {
+          const me = records[myIdx];
+          myRankText.textContent = `あなた：${myIdx + 1}位`;
+          myRankText.style.color = "#facc15";
+          myRankSub.textContent = `最高記録 ${me.depth}m / ${me.score.toLocaleString()}pt (${me.title})`;
+        } else {
+          myRankText.textContent = `登録数：${records.length}件`;
+          myRankText.style.color = "#cbd5e1";
+          myRankSub.textContent = "オンラインTOP 100（リアルタイム）";
+        }
+      }
+
+      if (records.length === 0) {
+        listEl.innerHTML = `<div style="text-align:center; padding:24px; color:#94a3b8;">まだオンライン記録がありません。最初の1人になろう！</div>`;
+        return;
+      }
+
+      // 選択中のタブ（1-20位 / 21-50位 / 51-100位）に合わせて表示
+      const ranges = [[0, 20], [20, 50], [50, 100]];
+      const [s, e] = ranges[currentRange] || [0, 20];
+      const slice = records.slice(s, e);
+
+      if (slice.length === 0) {
+        listEl.innerHTML = `<div style="text-align:center; padding:24px; color:#94a3b8;">この順位帯の記録はまだありません。</div>`;
+        return;
+      }
+
+      listEl.innerHTML = slice.map((item, idx) => {
+        const rank = s + idx + 1;
+        const medal = rank === 1 ? "🥇 1" : rank === 2 ? "🥈 2" : rank === 3 ? "🥉 3" : String(rank);
+        const rankColor = rank === 1 ? "#fde047" : rank === 2 ? "#e2e8f0" : rank === 3 ? "#f59e0b" : "#cbd5e1";
+        const isMine = myName && item.name === myName;
+        const youTag = isMine ? `<span class="you-badge">YOU</span>` : "";
+        return `
+          <div class="rank-item ${isMine ? "mine" : ""}">
+            <div style="color:${rankColor}; font-weight:bold;">${medal}</div>
+            <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:bold;">${esc(item.name)}${youTag}</div>
+            <div class="rank-title-tag hide-sm">${esc(item.title)}</div>
+            <div style="text-align:right; color:#22d3ee; font-weight:bold;">${item.depth}m</div>
+            <div style="text-align:right; color:#fde047;">${item.score.toLocaleString()}</div>
+          </div>
+        `;
+      }).join("");
+    } catch (e) {
+      console.error("Firestore取得エラー:", e);
+      listEl.innerHTML = `<div style="text-align:center; padding:24px; color:#f87171;">読み込みに失敗しました。少し待ってから開き直してください。</div>`;
+    }
+  }
+
+  // 「TOP 100 ランキングを見る」「順位」ボタンが押されたときにオンライン記録で上書き表示
+  ["openRankFromMenuBtn", "openRankFromResultBtn"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("click", () => {
+        setTimeout(loadAndRenderOnlineRanking, 30);
+      });
+    }
+  });
+
+  // 順位タブ切り替え時にもオンライン記録で描画
+  document.querySelectorAll(".rank-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      currentRange = Number(btn.dataset.range) || 0;
+      setTimeout(loadAndRenderOnlineRanking, 30);
+    });
+  });
+
+  // 「登録」ボタンが押されたときにFirestoreへ自動送信
+  const submitBtn = document.getElementById("submitRankBtn");
+  if (submitBtn) {
+    submitBtn.addEventListener("click", async () => {
       const nameInput = document.getElementById("playerNameInput");
       const name = (nameInput?.value || "").trim().slice(0, 10);
       if (!name) return;
@@ -1857,7 +1958,6 @@
           title: titleText.replace(/[「」]/g, ""),
           createdAt: Date.now()
         });
-        console.log("Firestore送信成功！");
       } catch (e) {
         console.error("Firestore送信エラー:", e);
       }
